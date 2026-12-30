@@ -7,6 +7,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import { reservationsApi } from '../../../services/reservationsApi';
+import { lacksPlugins } from '../../sdk/testing';
 import { sasPayload, renderDialog, clickBtn } from './sasFixtures';
 import { previewLikeTheServer } from './sasPreviewFake';
 
@@ -88,7 +89,7 @@ test('rule 32: a re-opened SAS shows the supplement once and never sends it back
 });
 
 // Amended by specs/sas/arrival-sas-rework.md rule 25: the « Bain nordique » page writes at confirm time, the commit carries nothing for it.
-test('rule 26 (amended): a stay with hours left to place recalls them in the recap and sends no payload for the bath page', async () => {
+test.skipIf(lacksPlugins(['hourly-resources']))('rule 26 (amended): a stay with hours left to place recalls them in the recap and sends no payload for the bath page', async () => {
   api.getReservationSas.mockResolvedValue(reopened({ hoursSold: 3, applicable: true }));
   renderDialog({ mode: 'arrival' });
   await reachRecap();
