@@ -7,6 +7,7 @@ import path from 'path';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import { reservationsApi } from '../../../services/reservationsApi';
+import { lacksPlugins } from '../../sdk/testing';
 import { tendersForDue } from '../../../components/TenderLines';
 import {
   arrivalRecap, collectButton, departureLinenRecap, offerButtons, pause, typeShortWithGesture,
@@ -62,7 +63,7 @@ test.each(CONSUMERS)('%s commits the lines only through the due guard', (file) =
   // …and its commit handler asks again, at click time, whether the report still describes the lines on screen.
   if (!file.endsWith('BookingPaymentFields.jsx')) expect(source).toMatch(/\.live\(\)/);
 });
-test('the consumers read from the code are the known ones', () => {
+test.skipIf(lacksPlugins(['hourly-resources']))('the consumers read from the code are the known ones', () => {
   expect(CONSUMERS).toEqual([
     'components/StandaloneSaleDialog.jsx',
     'components/reservation/FinanceSection.jsx',

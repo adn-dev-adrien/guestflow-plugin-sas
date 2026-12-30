@@ -7,7 +7,7 @@ import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import { reservationsApi } from '../../../services/reservationsApi';
-import guestAppApi from '../../guest-app/guestAppApi';
+import { lacksPlugins } from '../../sdk/testing';
 import { sasPayload, renderDialog, clickBtn } from './sasFixtures';
 import { previewLikeTheServer } from './sasPreviewFake';
 
@@ -23,7 +23,8 @@ vi.mock('../../../services/reservationsApi', () => ({
     getReservationWeatherAlerts: vi.fn(() => Promise.resolve({ configured: false, resolved: false, department: null, alerts: [] })),
   },
 }));
-vi.mock('../../guest-app/guestAppApi', () => ({ default: { cancelOrder: vi.fn() } }));
+const guestAppApi = vi.hoisted(() => ({ cancelOrder: vi.fn() }));
+vi.mock('../../guest-app/guestAppApi', () => ({ default: guestAppApi }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,7 +49,7 @@ async function openOrdersPage() {
   return screen.findByText('2 × Cidre fermier');
 }
 
-test('rule 71 (item 4): the recap recalls « Commandes Mon séjour : 12 € (dans le complément d\'arrivée) » in the server\'s words', async () => {
+test.skipIf(lacksPlugins(['guest-app']))('rule 71 (item 4): the recap recalls « Commandes Mon séjour : 12 € (dans le complément d\'arrivée) » in the server\'s words', async () => {
   api.getReservationSas.mockResolvedValue(payload(ORDERS));
   renderDialog({ mode: 'arrival' });
   await openOrdersPage();
@@ -57,14 +58,14 @@ test('rule 71 (item 4): the recap recalls « Commandes Mon séjour : 12 € (dan
   expect(await screen.findByText('Commandes Mon séjour : 12 € (dans le complément d’arrivée)')).toBeTruthy();
 });
 
-test('rule 9 — the list is always open, with no fold to tap', async () => {
+test.skipIf(lacksPlugins(['guest-app']))('rule 9 — the list is always open, with no fold to tap', async () => {
   api.getReservationSas.mockResolvedValue(payload(ORDERS));
   renderDialog({ mode: 'arrival' });
   await openOrdersPage();
   expect(screen.queryByRole('button', { name: /1 commande/ })).toBeNull();
 });
 
-test('rule 11 — the last order cancelled: no stale page, the dialog hands over to the recap, which recalls nothing', async () => {
+test.skipIf(lacksPlugins(['guest-app']))('rule 11 — the last order cancelled: no stale page, the dialog hands over to the recap, which recalls nothing', async () => {
   api.getReservationSas.mockResolvedValueOnce(payload(ORDERS)).mockResolvedValue(payload(null));
   guestAppApi.cancelOrder.mockResolvedValue({ ordersAtArrival: null });
   renderDialog({ mode: 'arrival' });
@@ -75,7 +76,7 @@ test('rule 11 — the last order cancelled: no stale page, the dialog hands over
   expect(screen.queryByText(/Commandes Mon séjour :/)).toBeNull();
 });
 
-test('rule 11 — a failed reload after a cancellation says so and keeps the step usable', async () => {
+test.skipIf(lacksPlugins(['guest-app']))('rule 11 — a failed reload after a cancellation says so and keeps the step usable', async () => {
   const other = { ...ORDERS, orders: [order, { ...order, id: 9, itemsLabel: '1 × Pain' }] };
   api.getReservationSas.mockResolvedValueOnce(payload(other)).mockRejectedValue(new Error('réseau'));
   guestAppApi.cancelOrder.mockResolvedValue({ ordersAtArrival: ORDERS });
