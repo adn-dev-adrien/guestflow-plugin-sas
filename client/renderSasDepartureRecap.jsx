@@ -22,7 +22,7 @@ export default function renderSasDepartureRecap({
   recap, preview, backToRefusingStep, isOffered, toggleOffered, setOfferedKeys, data,
   sasLock, offerPaidSale, previewDim, departureSplitActive, departurePayMode, setDeparturePayMode,
   setDepartureTenders, departureTenders, canSplitPayment, setDepartureTenderOpen, departureTenderOpen, cautionReturned,
-  keysReceived, departureCheque,
+  keysReceived, departureCheque, cardBlock,
 }) {
   if (!recap) {
     return preview.error
@@ -137,7 +137,7 @@ export default function renderSasDepartureRecap({
           {recap.cheque.remaining > 0 && (
             <>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>Reste à percevoir : {shown(recap.cheque.remaining)}</Typography>
-              <SasSettlementButtons value={departurePayMode} onChange={setDeparturePayMode} cheque={departureCheque} showDefer={false} />
+              <SasSettlementButtons value={departurePayMode} onChange={setDeparturePayMode} cheque={departureCheque} showDefer={false}>{cardBlock('departure', setDeparturePayMode, null)}</SasSettlementButtons>
             </>
           )}
         </>
@@ -153,7 +153,7 @@ export default function renderSasDepartureRecap({
             </Typography>
           )}
           <Typography variant="body2" sx={{ fontWeight: 600 }}>Règlement</Typography>
-          {!departureSplitActive && <SasSettlementButtons value={departurePayMode} onChange={setDeparturePayMode} cheque={departureCheque} showDefer={false} />}
+          {!departureSplitActive && <SasSettlementButtons value={departurePayMode} onChange={setDeparturePayMode} cheque={departureCheque} showDefer={false}>{cardBlock('departure', setDeparturePayMode, null)}</SasSettlementButtons>}
           {departureSplitActive && (
             // Loop t24 — the lines the operator typed come back as typed when the block reappears (a recovery, the due back from 0).
             // Loop t25 UI25-2 — the first amount takes the focus only when the operator opens the block (the toggle empties the lines); a

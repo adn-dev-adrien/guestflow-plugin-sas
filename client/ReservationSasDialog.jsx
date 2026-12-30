@@ -28,7 +28,7 @@ import FactCheckIcon from '@mui/icons-material/FactCheck';
 import FireExtinguisherIcon from '@mui/icons-material/FireExtinguisher';
 import LockIcon from '@mui/icons-material/Lock';
 import { useNavigate } from 'react-router';
-import { api, ConfirmDialog, LoadingState, ErrorAlert, useToast, useAppDialogs, formatCurrency, displayDate, sasLockTitle, sasLockMessage, useSlot, tendersForDue, useSaleComponentsReady, SasQtyRow, SasWizardShell, SasStepBody, chequeDateOf, isChequeDateRefusal, isChequeNumberRefusal } from '../sdk';
+import { api, ConfirmDialog, LoadingState, ErrorAlert, useToast, useAppDialogs, formatCurrency, displayDate, sasLockTitle, sasLockMessage, useSlot, Contribution, tendersForDue, useSaleComponentsReady, SasQtyRow, SasWizardShell, SasStepBody, chequeDateOf, isChequeDateRefusal, isChequeNumberRefusal } from '../sdk';
 import buildArrivalDraft from './arrivalDraft';
 import buildDepartureDraft from './departureDraft';
 import useSasRecapPreview from './useSasRecapPreview';
@@ -164,6 +164,10 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   const [arrivalChequeNumber, setArrivalChequeNumber] = useState('');
   const [stayChequeNumber, setStayChequeNumber] = useState('');
   const [departureChequeNumber, setDepartureChequeNumber] = useState('');
+  // specs/sas/sas-card-opens-tap-to-pay.md — per settlement, `{ amount, status }` as the `sas.card` contribution reports it: two « CB » each keep theirs.
+  const [cardPayments, setCardPayments] = useState({});
+  // A sale line is being moved or offered: the amount on screen no longer stands, though the recap was not asked again yet.
+  const [salesChanging, setSalesChanging] = useState(false);
   // The server's refusal of a planned date and the block it names (`null`: none).
   const [chequeRefusal, setChequeRefusal] = useState(null);
   // specs/sas/sas-offer-complement-lines.md — the lines the operator offers on the recap (geste
@@ -201,6 +205,8 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   // over (title included) while its plugin's SAS data says it is available; the other contributions (the gate
   // key) are handed to it as `gateStep`, its fallback.
   const portalContributions = useSlot('sas.portal');
+  // specs/sas/sas-card-opens-tap-to-pay.md rule 10 — what collects a « CB » settlement, offered while its plugin's SAS data carries `card`.
+  const cardContributions = useSlot('sas.card');
   const [pluginStepData, setPluginStepData] = useState({});
   // A plugin step that changed what the server holds (an order amended at the SAS) asks for the SAS data again: the payload is
   // replaced in place, the wizard keeps its page, and the recap's last answer is forgotten so its figures are read afresh.
@@ -232,6 +238,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
     ...prev, [key]: typeof update === 'function' ? update(prev[key]) : update,
   }));
   const portalLead = portalContributions.find((c) => c.leadsStep && data?.pluginData?.[c.pluginId]?.available) || null;
+  const cardContribution = cardContributions.find((c) => data?.pluginData?.[c.pluginId]?.card) || null;
   const metaFor = (key) => {
     const step = pluginStepFor(key);
     if (step) return { title: step.title, Icon: step.Icon };
@@ -248,7 +255,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
     setCleaningOk(null); setMissingAsk(null); setMissingDep({}); setKeysReceived(null); setCautionReturned(null); setExtinguisherOk(true); setExtinguisherQty({});
     setBreakfast({ coffee: 0, tea: 0, chocolate: 0, milk: 0 }); setBreakfastFood({ pastries: 0, cereals: 0, bread: 0 }); setBreakfastTime(''); setBreakfastNote(''); setHandoverNote(''); setBreakfastWarnOpen(false);
     setPreservedArrival([]); setStoredKeys([]);
-    setArrivalPayMode('defer'); setDeparturePayMode(null); setSplitSettlement(false); setStayPayMode('defer');
+    setArrivalPayMode('defer'); setDeparturePayMode(null); setSplitSettlement(false); setStayPayMode('defer'); setCardPayments({});
     setArrivalChequeDate(null); setStayChequeDate(null); setDepartureChequeDate(null); setArrivalChequeNumber(''); setStayChequeNumber(''); setDepartureChequeNumber(''); setChequeRefusal(null);
     // specs/payments/mixed-method-payments.md rule 32 (audit R34-C-M1) — the dialog stays mounted between stays: each opening starts
     // with one method, never the previous stay's lines.
@@ -597,6 +604,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   // them (the server refuses a moment that is no longer possible); the SAS payload and the recap are read again, the wizard stays where it is.
   const collectSalesNow = async (refs) => {
     let refused = null;
+    setSalesChanging(true);
     for (const ref of refs) {
       try {
         // eslint-disable-next-line no-await-in-loop
@@ -606,10 +614,12 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
         break;
       }
     }
+    // Before the read, which may fail: the lines moved, the older total must not be collected.
+    preview.retry();
+    setSalesChanging(false);
     try {
       const fresh = await api.getReservationSas(reservationId, mode);
       setData((held) => ({ ...held, staySales: fresh?.staySales ?? null }));
-      preview.retry();
     } catch (err) {
       showError(err?.message || 'Lecture du sas impossible.');
     }
@@ -618,11 +628,16 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   // Mock M3 — « Offrir » on a line already paid: the line API judges it (409 OVERPAID until confirmed, the excess is then owed back from the fiche). The
   // refusal goes back to the section, which asks; once offered the SAS payload and the recap are read again.
   const offerPaidSale = async (ref, force) => {
-    await api.patchExtraLine(reservationId, ref, { offered: true, forceOverpayment: Boolean(force) });
+    setSalesChanging(true);
+    try {
+      await api.patchExtraLine(reservationId, ref, { offered: true, forceOverpayment: Boolean(force) });
+      preview.retry();
+    } finally {
+      setSalesChanging(false);
+    }
     try {
       const fresh = await api.getReservationSas(reservationId, mode);
       setData((held) => ({ ...held, staySales: fresh?.staySales ?? null }));
-      preview.retry();
     } catch (err) {
       showError(err?.message || 'Lecture du sas impossible.');
     }
@@ -695,6 +710,37 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
       numberError: refusalHere && isChequeNumberRefusal(refusalHere) ? refusalHere.message : '',
     };
   };
+
+  // specs/sas/sas-card-opens-tap-to-pay.md rule 2 — what each « CB » on screen still collects, from the recap's own figures.
+  // A payment this SAS already recorded (re-opened) is not asked again.
+  const stayRecorded = Boolean(data?.stayPayment?.paid);
+  const cardDue = {
+    stay: recap && stayApplies && !unifiedPayment && stayPayMode === 'card' && (!stayRecorded || recap.stayCheque?.remaining > 0)
+      ? Number(recap.stayCheque?.remaining > 0 ? recap.stayCheque.remaining : stored.stay ? 0 : recap.stayDue) : 0,
+    arrival: recap && mode === 'arrival' && arrivalPayMode === 'card' && !arrivalSplitActive
+      ? Number((unifiedPayment ? !stayRecorded && recap.totalAtArrival
+        : stored.arrival ? recap.cheque?.remaining
+          : Number(r?.complementPaid || 0) !== 1 && recap.arrivalComplementTotal) || 0) : 0,
+    departure: recap && mode === 'departure' && departurePayMode === 'card' && !departureSplitActive
+      ? Number((recap.cheque ? recap.cheque.remaining : recap.settleable && !recap.endOfStayPaid && recap.grandTotal) || 0) : 0,
+  };
+  const cardBlock = (key, setMode, defaultMode, disabled = false) => {
+    if (!cardContribution || !(cardDue[key] > 0)) return null;
+    const { Component: CardBlock, pluginId } = cardContribution;
+    const setStatus = (status) => setCardPayments((prev) => ({ ...prev, [key]: status && { amount: cardDue[key], status } }));
+    return (
+      <Contribution pluginId={pluginId}>
+        <CardBlock
+          data={data.pluginData[pluginId].card} amount={cardDue[key]} disabled={disabled || salesChanging || !preview.fresh}
+          status={cardPayments[key]?.status || null} onStatus={setStatus}
+          onRefuse={() => { setStatus(null); setMode(defaultMode); }}
+        />
+      </Contribution>
+    );
+  };
+  // The answer belongs to one amount under « CB »: another amount, or another method, drops it.
+  const staleCardKey = preview.fresh ? Object.keys(cardDue).find((key) => cardPayments[key] && cardDue[key] !== cardPayments[key].amount) : undefined;
+  useEffect(() => { if (staleCardKey) setCardPayments((prev) => ({ ...prev, [staleCardKey]: null })); }, [staleCardKey]);
 
   // Rules 23, 105 (loop t6 S6-4) — a commit that offers a line the guest already paid is judged like the fiche: the server answers 409
   // OVERPAID with what it would owe back; once the operator confirms, the same commit goes again with `forceOverpayment`. « Garder »
@@ -885,7 +931,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
       recap, preview, backToRefusingStep, isOffered, toggleOffered, setOfferedKeys, data,
       sasLock, offerPaidSale, previewDim, departureSplitActive, departurePayMode, setDeparturePayMode,
       setDepartureTenders, departureTenders, canSplitPayment, setDepartureTenderOpen, departureTenderOpen, cautionReturned,
-      keysReceived, departureCheque: chequeOf('complementsCheque', departureChequeDate, setDepartureChequeDate, departureChequeNumber, setDepartureChequeNumber),
+      keysReceived, cardBlock, departureCheque: chequeOf('complementsCheque', departureChequeDate, setDepartureChequeDate, departureChequeNumber, setDepartureChequeNumber),
     });
   }
 
@@ -912,6 +958,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
       setPluginStepValue, refreshSasData,
       arrivalCheque: chequeOf('arrivalPaymentCheque', arrivalChequeDate, setArrivalChequeDate, arrivalChequeNumber, setArrivalChequeNumber),
       stored,
+      cardBlock,
       stayCheque: chequeOf('stayPaymentCheque', stayChequeDate, setStayChequeDate, stayChequeNumber, setStayChequeNumber),
     });
   }
@@ -923,7 +970,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
       mode, setCleaningOk, setCleaningAdded, setMissingAsk, setMissingDep, setKeysReceived,
       setCautionReturned, setExtinguisherOk, setExtinguisherQty, commitWarning, onDone, preview,
       departureSplitActive, departureTendersNow, arrivalSplitActive, arrivalTendersNow, recap, commit,
-      committing, pluginStepFor, chequeMissing,
+      committing, pluginStepFor, chequeMissing, cardPending: Boolean(cardContribution) && Object.values(cardPayments).some((payment) => payment?.status === 'pending'),
     });
   }
 
