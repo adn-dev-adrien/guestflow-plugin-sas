@@ -164,9 +164,9 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   const [arrivalChequeNumber, setArrivalChequeNumber] = useState('');
   const [stayChequeNumber, setStayChequeNumber] = useState('');
   const [departureChequeNumber, setDepartureChequeNumber] = useState('');
+  // specs/sas/sas-card-opens-tap-to-pay.md — per settlement, `{ amount, accepted }` once Qonto was opened for it: two « CB » each keep their answer.
+  const [cardPayments, setCardPayments] = useState({});
   // The server's refusal of a planned date and the block it names (`null`: none).
-  // specs/sas/sas-card-opens-tap-to-pay.md — `{ key, amount, accepted }` once Qonto was opened for one settlement.
-  const [cardPayment, setCardPayment] = useState(null);
   const [chequeRefusal, setChequeRefusal] = useState(null);
   // specs/sas/sas-offer-complement-lines.md — the lines the operator offers on the recap (geste
   // commercial), as a set of line keys: `option:<id>` / `resource:<id>` / `custom:<id>` for the rows of
@@ -250,7 +250,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
     setCleaningOk(null); setMissingAsk(null); setMissingDep({}); setKeysReceived(null); setCautionReturned(null); setExtinguisherOk(true); setExtinguisherQty({});
     setBreakfast({ coffee: 0, tea: 0, chocolate: 0, milk: 0 }); setBreakfastFood({ pastries: 0, cereals: 0, bread: 0 }); setBreakfastTime(''); setBreakfastNote(''); setHandoverNote(''); setBreakfastWarnOpen(false);
     setPreservedArrival([]); setStoredKeys([]);
-    setArrivalPayMode('defer'); setDeparturePayMode(null); setSplitSettlement(false); setStayPayMode('defer'); setCardPayment(null);
+    setArrivalPayMode('defer'); setDeparturePayMode(null); setSplitSettlement(false); setStayPayMode('defer'); setCardPayments({});
     setArrivalChequeDate(null); setStayChequeDate(null); setDepartureChequeDate(null); setArrivalChequeNumber(''); setStayChequeNumber(''); setDepartureChequeNumber(''); setChequeRefusal(null);
     // specs/payments/mixed-method-payments.md rule 32 (audit R34-C-M1) — the dialog stays mounted between stays: each opening starts
     // with one method, never the previous stay's lines.
@@ -702,7 +702,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   // A payment this SAS already recorded (re-opened) is not asked again.
   const stayRecorded = Boolean(data?.stayPayment?.paid);
   const cardDue = {
-    stay: recap && stayApplies && !unifiedPayment && stayPayMode === 'card' && !stayRecorded
+    stay: recap && stayApplies && !unifiedPayment && stayPayMode === 'card' && (!stayRecorded || recap.stayCheque?.remaining > 0)
       ? Number(recap.stayCheque?.remaining > 0 ? recap.stayCheque.remaining : stored.stay ? 0 : recap.stayDue) : 0,
     arrival: recap && mode === 'arrival' && arrivalPayMode === 'card' && !arrivalSplitActive
       ? Number((unifiedPayment ? !stayRecorded && recap.totalAtArrival
@@ -715,12 +715,12 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
     ...data.onSiteCardApp,
     amount: cardDue[key],
     disabled: !preview.fresh,
-    answer: cardPayment?.key === key ? (cardPayment.accepted ? 'accepted' : 'waiting') : null,
-    onAnswer: (next) => setCardPayment(next && { key, amount: cardDue[key], accepted: next === 'accepted' }),
+    answer: cardPayments[key] ? (cardPayments[key].accepted ? 'accepted' : 'waiting') : null,
+    onAnswer: (next) => setCardPayments((prev) => ({ ...prev, [key]: next && { amount: cardDue[key], accepted: next === 'accepted' } })),
   } : undefined);
   // The answer belongs to one amount under « CB »: another amount, or another method, drops it.
-  const cardAnswerStale = Boolean(cardPayment) && preview.fresh && cardDue[cardPayment.key] !== cardPayment.amount;
-  useEffect(() => { if (cardAnswerStale) setCardPayment(null); }, [cardAnswerStale]);
+  const staleCardKey = preview.fresh ? Object.keys(cardDue).find((key) => cardPayments[key] && cardDue[key] !== cardPayments[key].amount) : undefined;
+  useEffect(() => { if (staleCardKey) setCardPayments((prev) => ({ ...prev, [staleCardKey]: null })); }, [staleCardKey]);
 
   // Rules 23, 105 (loop t6 S6-4) — a commit that offers a line the guest already paid is judged like the fiche: the server answers 409
   // OVERPAID with what it would owe back; once the operator confirms, the same commit goes again with `forceOverpayment`. « Garder »
@@ -950,7 +950,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
       mode, setCleaningOk, setCleaningAdded, setMissingAsk, setMissingDep, setKeysReceived,
       setCautionReturned, setExtinguisherOk, setExtinguisherQty, commitWarning, onDone, preview,
       departureSplitActive, departureTendersNow, arrivalSplitActive, arrivalTendersNow, recap, commit,
-      committing, pluginStepFor, chequeMissing, cardPending: Boolean(cardPayment && !cardPayment.accepted),
+      committing, pluginStepFor, chequeMissing, cardPending: Object.values(cardPayments).some((payment) => payment && !payment.accepted),
     });
   }
 

@@ -427,11 +427,11 @@ function linenPayload(build, buildBathrobe, { isDeparture }) {
 }
 
 async function getSas(req, res) {
-  const found = reservationsModel.getByIdWithDetails(req.params.id);
-  if (!found) return res.status(404).json({ error: 'RESERVATION_NOT_FOUND', message: 'Réservation introuvable.' });
-  // specs/sas/sas-card-opens-tap-to-pay.md — never blocks the SAS; without a provider offering it, nothing is awaited.
+  // specs/sas/sas-card-opens-tap-to-pay.md — never blocks the SAS; awaited before any read, so that the payload is of one moment.
   const provider = paymentProviders.active();
   const onSiteCardApp = provider?.onSiteCardApp ? await provider.onSiteCardApp().catch(() => null) : null;
+  const found = reservationsModel.getByIdWithDetails(req.params.id);
+  if (!found) return res.status(404).json({ error: 'RESERVATION_NOT_FOUND', message: 'Réservation introuvable.' });
   const reservation = withoutLinenAlert(found);
 
   // Cleaning is "included" when the reservation already carries it: a booked option (by
