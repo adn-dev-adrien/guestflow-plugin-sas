@@ -1,0 +1,1 @@
+- Sur iPhone, « CB » affiche le montant à encaisser et le compte Qonto, ouvre Tap to Pay, puis demande « Paiement accepté ? » avant de pouvoir valider.
