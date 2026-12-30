@@ -1,1 +1,0 @@
-- Sur iPhone, « CB » peut proposer un encaissement par carte fourni par un autre plugin (Tap to Pay avec « Paiement en ligne ») et attend sa réponse avant de valider.
