@@ -32,7 +32,6 @@ const breakfastModel = sdk.coreModule('breakfastModel');
 const optionsModel = sdk.coreModule('optionsModel');
 const repairAmountsModel = sdk.coreModule('repairAmountsModel');
 const sasCommitHooks = sdk.coreModule('sasCommitHooks');
-const paymentProviders = sdk.coreModule('paymentProviders');
 const { buildSasSaleOffers } = sdk.coreModule('sasOptionSale');
 const extraSale = sdk.coreModule('extraSale');
 const { parseGroup, groupMeansLabel } = sdk.coreModule('arrivalPaymentGroup');
@@ -426,10 +425,7 @@ function linenPayload(build, buildBathrobe, { isDeparture }) {
   return out;
 }
 
-async function getSas(req, res) {
-  // specs/sas/sas-card-opens-tap-to-pay.md — never blocks the SAS; awaited before any read, so that the payload is of one moment.
-  const provider = paymentProviders.active();
-  const onSiteCardApp = provider?.onSiteCardApp ? await provider.onSiteCardApp().catch(() => null) : null;
+function getSas(req, res) {
   const found = reservationsModel.getByIdWithDetails(req.params.id);
   if (!found) return res.status(404).json({ error: 'RESERVATION_NOT_FOUND', message: 'Réservation introuvable.' });
   const reservation = withoutLinenAlert(found);
@@ -466,7 +462,6 @@ async function getSas(req, res) {
     // arrivalPayment) or are door money by nature (arrivalComplement, upsell prices).
     reservation: isReceptionOnly(req.user) ? toReceptionReservationView(reservation) : reservation,
     receptionLock,
-    onSiteCardApp,
     // specs/payments/mixed-method-payments.md rule 45 — « Plusieurs moyens » is the admin's: reception records one method.
     canSplitPayment: !isReceptionOnly(req.user),
     portalCode: String(settings.portalCode || '').trim(),

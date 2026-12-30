@@ -1,1 +1,1 @@
-- Sur iPhone, « CB » affiche le montant à encaisser et le compte Qonto, ouvre Tap to Pay, puis demande « Paiement accepté ? » avant de pouvoir valider.
+- Sur iPhone, « CB » peut proposer un encaissement par carte fourni par un autre plugin (Tap to Pay avec « Paiement en ligne ») et attend sa réponse avant de valider.

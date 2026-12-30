@@ -34,7 +34,7 @@ export default function renderSasStepContent({
   offerPaidSale, stayPayMode, setStayPayMode, stayLinkBlock, isOffered, toggleOffered, setOfferedKeys,
   pluginRecapNotes, arrivalTenderOpen, arrivalPayMode, setArrivalPayMode, setArrivalTenders, arrivalTenders,
   setArrivalTenderOpen, setSplitSettlement, renderDepartureRecap, pluginStepFor, stepDataFor, pluginStepValues,
-  setPluginStepValue, refreshSasData, arrivalCheque, stayCheque, stored, cardAppOf,
+  setPluginStepValue, refreshSasData, arrivalCheque, stayCheque, stored, cardBlock,
 }) {
   if (sasWaiting) return <LoadingState py={5} />;
   if (error && !data) return <ErrorAlert message={error} />;
@@ -389,7 +389,7 @@ export default function renderSasStepContent({
                 {stored.stay && <ChequeKept cheque={stored.stay} />}
                 {recap.stayCheque?.remaining > 0 && <Typography variant="body2" sx={{ fontWeight: 600 }}>Reste à percevoir : {shown(recap.stayCheque.remaining)}</Typography>}
                 {!stayPaidByCheque && (
-                  <SasSettlementButtons value={stayPayMode} onChange={setStayPayMode} cheque={stayCheque} showDefer deferLabel="Pas maintenant" disabled={settleBlocked} cardApp={cardAppOf('stay')}>{stayLinkBlock()}</SasSettlementButtons>
+                  <SasSettlementButtons value={stayPayMode} onChange={setStayPayMode} cheque={stayCheque} showDefer deferLabel="Pas maintenant" disabled={settleBlocked}>{cardBlock('stay', setStayPayMode, 'defer', settleBlocked)}{stayLinkBlock()}</SasSettlementButtons>
                 )}
                 {stayPayMode === 'defer' && !stayPaidByCheque && (
                   <Typography variant="body2" color="text.secondary">Le séjour reste dû (rien n'est encaissé).</Typography>
@@ -497,7 +497,7 @@ export default function renderSasStepContent({
               <>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>Règlement</Typography>
                 {!arrivalTenderOpen && (
-                  <SasSettlementButtons value={arrivalPayMode} onChange={setArrivalPayMode} cheque={arrivalCheque} showPending showDefer deferLabel="Plus tard" disabled={settleBlocked} cardApp={cardAppOf('arrival')} />
+                  <SasSettlementButtons value={arrivalPayMode} onChange={setArrivalPayMode} cheque={arrivalCheque} showPending showDefer deferLabel="Plus tard" disabled={settleBlocked}>{cardBlock('arrival', setArrivalPayMode, 'defer', settleBlocked)}</SasSettlementButtons>
                 )}
                 {/* Loop t24 A24-2 — the lines are typed against the answer's total: after a failed recompute no line keeps the
                     older amount; they come back as the operator left them with the next answer (mixed-method-payments rule 59).
@@ -542,14 +542,14 @@ export default function renderSasStepContent({
                 {recap.cheque?.remaining > 0 && (
                   <>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>Reste à percevoir : {shown(recap.cheque.remaining)}</Typography>
-                    <SasSettlementButtons value={arrivalPayMode} onChange={setArrivalPayMode} cheque={arrivalCheque} showDefer={false} disabled={settleBlocked} cardApp={cardAppOf('arrival')} />
+                    <SasSettlementButtons value={arrivalPayMode} onChange={setArrivalPayMode} cheque={arrivalCheque} showDefer={false} disabled={settleBlocked}>{cardBlock('arrival', setArrivalPayMode, null, settleBlocked)}</SasSettlementButtons>
                   </>
                 )}
               </>
             ) : total > 0 && Number(r.complementPaid || 0) !== 1 && (
               <>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>Règlement du complément</Typography>
-                <SasSettlementButtons value={arrivalPayMode} onChange={setArrivalPayMode} cheque={arrivalCheque} showPending showDefer disabled={settleBlocked} cardApp={cardAppOf('arrival')} />
+                <SasSettlementButtons value={arrivalPayMode} onChange={setArrivalPayMode} cheque={arrivalCheque} showPending showDefer disabled={settleBlocked}>{cardBlock('arrival', setArrivalPayMode, 'defer', settleBlocked)}</SasSettlementButtons>
                 {arrivalPayMode === 'pending' && (
                   <Typography variant="body2" color="text.secondary">Complément en attente.</Typography>
                 )}
