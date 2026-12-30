@@ -26,6 +26,7 @@ beforeEach(() => {
     getReservationSas: vi.fn(),
     previewArrivalSas: vi.fn(),
     previewDepartureSas: vi.fn(),
+    patchExtraLine: vi.fn(),
     commitArrivalSas: vi.fn().mockResolvedValue({ ok: true }),
     getReservationWeatherAlerts: vi.fn().mockResolvedValue({ configured: false, resolved: false, department: null, alerts: [] }),
   });
@@ -103,7 +104,7 @@ test('going back keeps the status; a new amount drops it', async () => {
   clickBtn('Précédent');
   fireEvent.click(await screen.findByRole('button', { name: 'Non merci' }));
   expect(await screen.findByRole('button', { name: 'Accepté' })).toBeInTheDocument();
-  expect(commitButton()).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Valider et terminer' })).toBeDisabled();
   clickBtn('Accepté');
 
   clickBtn('Précédent');
@@ -165,4 +166,51 @@ test('the departure hands its grand total, and its commit waits too', async () =
   expect(amounts()).toEqual(['80,00 €']);
   clickBtn('Collecter');
   expect(commitButton()).toBeDisabled();
+});
+
+test('a sale collected now: the older amount is not offered while the line moves, nor when the SAS read after it fails', async () => {
+  const staySales = {
+    title: 'Ventes du séjour — au départ', groups: [], totalCents: 800, dueCents: 800,
+    lines: [{ ref: 'option:1', label: 'Vente', totalCents: 800, statusLabel: 'À payer au départ', sourceLabel: 'Fiche', block: 'due' }],
+  };
+  await openArrival({ staySales });
+  clickBtn('CB');
+  expect(amounts()).toEqual(['50,00 €']);
+  let moved;
+  api.patchExtraLine.mockImplementation(() => new Promise((resolve) => { moved = resolve; }));
+  api.getReservationSas.mockRejectedValue(new Error('Réseau indisponible'));
+  const previews = api.previewArrivalSas.mock.calls.length;
+  let answer;
+  api.previewArrivalSas.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Percevoir maintenant' }));
+  await waitFor(() => expect(amounts()).toEqual(['—']));
+  await act(async () => { moved({}); });
+  await waitFor(() => expect(api.previewArrivalSas.mock.calls.length).toBe(previews + 1));
+  expect(answer).toBeDefined();
+  expect(amounts()).toEqual(['—']);
+});
+
+test('the plugin stops offering its card while a status is pending: the commit is freed', async () => {
+  let refresh;
+  mockSlots['sas.arrival.steps'] = [{ key: 'refresher', pluginId: 'fake-step', title: 'Relire', isShown: () => true, Component: ({ onRefresh }) => { refresh = onRefresh; return <p>Étape</p>; } }];
+  try {
+    api.getReservationSas.mockResolvedValue({ ...sasPayload(PLAIN), ...CARD });
+    renderDialog({ mode: 'arrival' });
+    await screen.findByText('Commencer');
+    clickBtn('Commencer');
+    await screen.findByText('Étape');
+    clickBtn('Suivant');
+    await screen.findByRole('button', { name: 'Valider et terminer' });
+    clickBtn('CB');
+    clickBtn('Collecter');
+    expect(commitButton()).toBeDisabled();
+    clickBtn('Précédent');
+    await screen.findByText('Étape');
+    api.getReservationSas.mockResolvedValue(sasPayload(PLAIN));
+    await act(async () => { await refresh(); });
+    clickBtn('Suivant');
+    await screen.findByRole('button', { name: 'Valider et terminer' });
+    await waitFor(() => expect(commitButton()).toBeEnabled());
+    expect(buttons('CB')[0]).toHaveAttribute('aria-pressed', 'true');
+  } finally { delete mockSlots['sas.arrival.steps']; }
 });

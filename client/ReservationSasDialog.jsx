@@ -166,6 +166,8 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   const [departureChequeNumber, setDepartureChequeNumber] = useState('');
   // specs/sas/sas-card-opens-tap-to-pay.md — per settlement, `{ amount, status }` as the `sas.card` contribution reports it: two « CB » each keep theirs.
   const [cardPayments, setCardPayments] = useState({});
+  // A sale line is being moved or offered: the amount on screen no longer stands, though the recap was not asked again yet.
+  const [salesChanging, setSalesChanging] = useState(false);
   // The server's refusal of a planned date and the block it names (`null`: none).
   const [chequeRefusal, setChequeRefusal] = useState(null);
   // specs/sas/sas-offer-complement-lines.md — the lines the operator offers on the recap (geste
@@ -602,6 +604,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   // them (the server refuses a moment that is no longer possible); the SAS payload and the recap are read again, the wizard stays where it is.
   const collectSalesNow = async (refs) => {
     let refused = null;
+    setSalesChanging(true);
     for (const ref of refs) {
       try {
         // eslint-disable-next-line no-await-in-loop
@@ -611,10 +614,12 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
         break;
       }
     }
+    // Before the read, which may fail: the lines moved, the older total must not be collected.
+    preview.retry();
+    setSalesChanging(false);
     try {
       const fresh = await api.getReservationSas(reservationId, mode);
       setData((held) => ({ ...held, staySales: fresh?.staySales ?? null }));
-      preview.retry();
     } catch (err) {
       showError(err?.message || 'Lecture du sas impossible.');
     }
@@ -623,11 +628,16 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
   // Mock M3 — « Offrir » on a line already paid: the line API judges it (409 OVERPAID until confirmed, the excess is then owed back from the fiche). The
   // refusal goes back to the section, which asks; once offered the SAS payload and the recap are read again.
   const offerPaidSale = async (ref, force) => {
-    await api.patchExtraLine(reservationId, ref, { offered: true, forceOverpayment: Boolean(force) });
+    setSalesChanging(true);
+    try {
+      await api.patchExtraLine(reservationId, ref, { offered: true, forceOverpayment: Boolean(force) });
+      preview.retry();
+    } finally {
+      setSalesChanging(false);
+    }
     try {
       const fresh = await api.getReservationSas(reservationId, mode);
       setData((held) => ({ ...held, staySales: fresh?.staySales ?? null }));
-      preview.retry();
     } catch (err) {
       showError(err?.message || 'Lecture du sas impossible.');
     }
@@ -721,7 +731,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
     return (
       <Contribution pluginId={pluginId}>
         <CardBlock
-          data={data.pluginData[pluginId].card} amount={cardDue[key]} disabled={disabled || !preview.fresh}
+          data={data.pluginData[pluginId].card} amount={cardDue[key]} disabled={disabled || salesChanging || !preview.fresh}
           status={cardPayments[key]?.status || null} onStatus={setStatus}
           onRefuse={() => { setStatus(null); setMode(defaultMode); }}
         />
@@ -960,7 +970,7 @@ export default function ReservationSasDialog({ open, reservationId, mode = 'arri
       mode, setCleaningOk, setCleaningAdded, setMissingAsk, setMissingDep, setKeysReceived,
       setCautionReturned, setExtinguisherOk, setExtinguisherQty, commitWarning, onDone, preview,
       departureSplitActive, departureTendersNow, arrivalSplitActive, arrivalTendersNow, recap, commit,
-      committing, pluginStepFor, chequeMissing, cardPending: Object.values(cardPayments).some((payment) => payment?.status === 'pending'),
+      committing, pluginStepFor, chequeMissing, cardPending: Boolean(cardContribution) && Object.values(cardPayments).some((payment) => payment?.status === 'pending'),
     });
   }
 
