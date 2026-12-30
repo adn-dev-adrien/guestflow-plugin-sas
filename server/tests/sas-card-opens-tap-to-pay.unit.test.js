@@ -1,16 +1,11 @@
 // specs/sas/sas-card-opens-tap-to-pay.md §4.3 — the SAS read serves `onSiteCardApp` from the payment provider and answers without it.
 
-process.env.DB_PATH = ':memory:';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const Module = require('module');
 
-require('../../../database');
 require('../../sdk/registry').configure({ isActive: () => true, allows: () => true });
-
-const { fakeRes } = require('../../../tests/fakeRes');
 
 const APP = { url: 'qonto://deeplinks?action=charge.payments&organization_slug=acme-1&amount=12.50', accountName: 'ACME' };
 const RESERVATION = { id: 1, propertyId: 7, startDate: '2026-07-19', endDate: '2026-07-26', options: [], resources: [], nights: [] };
@@ -28,6 +23,7 @@ async function readSas(provider) {
     '../../domains/settings/models/settingsModel': { read: () => ({ portalCode: '' }) },
     '../../domains/catalogue/models/breakfastModel': { getForReservation: () => ({ applicable: false }) },
     '../../domains/reservations/models/repairAmountsModel': { list: () => [] },
+    '../../domains/payments/utils/paymentSettlementService': { listFor: () => [] },
     '../../domains/payments/utils/paymentProviders': { active: () => provider },
   };
   const origRequire = Module.prototype.require;
@@ -42,7 +38,7 @@ async function readSas(provider) {
     Module.prototype.require = origRequire;
     delete require.cache[require.resolve('../controller')];
   }
-  const res = fakeRes();
+  const res = { body: null, status() { return this; }, json(body) { this.body = body; return this; } };
   await controller.getSas({ params: { id: 1 }, query: {}, user: { roles: ['admin'] } }, res);
   return res.body;
 }

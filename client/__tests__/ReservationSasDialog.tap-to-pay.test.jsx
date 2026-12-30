@@ -2,26 +2,21 @@
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
-import { reservationsApi } from '../../../services/reservationsApi';
+import { api } from '../../sdk';
 import { sasPayload, renderDialog, clickBtn } from './sasFixtures';
 import { previewLikeTheServer } from './sasPreviewFake';
 
-const api = { ...reservationsApi };
-
-vi.mock('../../../hooks/usePlugins', () => ({ usePlugin: () => true }));
-vi.mock('../../../services/reservationsApi', () => ({
-  reservationsApi: {
-    getReservationSas: vi.fn(),
-    previewArrivalSas: vi.fn(),
-    previewDepartureSas: vi.fn(),
-    commitArrivalSas: vi.fn().mockResolvedValue({ ok: true }),
-    commitDepartureSas: vi.fn().mockResolvedValue({ ok: true }),
-    getReservationWeatherAlerts: vi.fn().mockResolvedValue({ configured: false, resolved: false, department: null, alerts: [] }),
-  },
-}));
+// No other plugin's page or weather block: this suite is about the settlement only (and stays inside the SDK contract).
+vi.mock('../../sdk', async (importOriginal) => ({ ...(await importOriginal()), useSlot: () => [], usePlugin: () => false }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.assign(api, {
+    getReservationSas: vi.fn(),
+    previewArrivalSas: vi.fn(),
+    commitArrivalSas: vi.fn().mockResolvedValue({ ok: true }),
+    getReservationWeatherAlerts: vi.fn().mockResolvedValue({ configured: false, resolved: false, department: null, alerts: [] }),
+  });
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone)');
   api.previewArrivalSas.mockImplementation(previewLikeTheServer(api));
 });
